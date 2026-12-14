@@ -36,10 +36,16 @@ class JobPending(Exception):
 class ExtendedFlexMeasuresClient(FlexMeasuresClient):
     """FlexMeasuresClient plus forecasts, jobs, automations and health."""
 
-    def __post_init__(self):
-        # MCP tools must not block: never poll more than once
-        self.max_polling_steps = 1
-        super().__post_init__()
+    def __post_init__(self, *init_vars):
+        # MCP tools must not block: never poll more than once.
+        # flexmeasures-client 0.9.6 renamed max_polling_steps to max_request_attempts;
+        # the old name became an InitVar, which dataclasses pass on positionally.
+        if hasattr(FlexMeasuresClient, "max_request_attempts"):
+            super().__post_init__(*init_vars)
+            self.max_request_attempts = 1
+        else:
+            self.max_polling_steps = 1
+            super().__post_init__()
 
     # -- scheduling (override: accept 202 from API v3.0-32, keep 200 for older servers)
 
