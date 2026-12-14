@@ -55,10 +55,10 @@ Requires Python 3.11+ and a FlexMeasures instance (yours, or a hosted one).
 ### Claude Code
 
 ```sh
-claude mcp add flexmeasures \\
-  -e FLEXMEASURES_HOST=company.flexmeasures.io \\
-  -e FLEXMEASURES_EMAIL=me@company.com \\
-  -e FLEXMEASURES_PASSWORD=... \\
+claude mcp add flexmeasures \
+  -e FLEXMEASURES_HOST=company.flexmeasures.io \
+  -e FLEXMEASURES_EMAIL=me@company.com \
+  -e FLEXMEASURES_PASSWORD=... \
   -- uvx flexmeasures-mcp
 ```
 
@@ -153,7 +153,7 @@ place, and name read tools `list_*` / `get_*` so they survive.
 ```sh
 uv venv && uv pip install -e ".[test]"
 uv run pytest                 # unit tests (no server needed)
-uv run pytest -m e2e         # end-to-end (see tests/e2e/conftest.py)
+uv run pytest -m e2e          # end-to-end (see tests/e2e/conftest.py)
 ```
 
 E2e tests need a live FlexMeasures stack with workers — use
