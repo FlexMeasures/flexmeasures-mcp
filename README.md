@@ -104,8 +104,15 @@ In read-only mode, only the `health_check`, `connection_info`, `list_*` and
 
 Async semantics: `trigger_*` tools return a job UUID immediately (the API
 responds 202); poll `get_job_status` until `FINISHED`, then fetch results with
-`get_schedule` / `get_forecast`. Older FlexMeasures servers (< v3.0-32 API)
-are also supported.
+`get_schedule` / `get_forecast`. `get_job_status` reports `QUEUED`, `STARTED`
+and `FINISHED` as they are, and explains a `FAILED` job from the server's own
+exception message; a read of a schedule or forecast that is not ready yet comes
+back as a pending result instead of an error. Older FlexMeasures servers
+(< v3.0-32 API, which answer 200 or 400 rather than 202 while a job runs) are
+also supported.
+
+Automations take their `type` from FlexMeasures: `forecasting`, `scheduling` or
+`reporting`.
 
 ## Walkthrough: build and run a site
 
@@ -115,9 +122,11 @@ Use the bundled `build_site_and_run_schedule` prompt, or ask your agent:
 > post tomorrow's day-ahead prices, and compute an optimized charging
 > schedule.
 
-A typical run: `create_asset` (site, then battery with `parent_asset_id`) →
+A typical run: `list_asset_types` → `create_asset` (a parent asset - FlexMeasures
+seeds no "site" type, so a `building` or `process` serves as the site - then the
+battery with `parent_asset_id`) →
 `create_sensor` (battery power in kW at PT15M; prices in EUR/MWh at PT1H) →
-`update_asset` to point the site's flex-context at the price sensor →
+`update_asset` to point the parent's flex-context at the price sensor →
 `post_sensor_data` (24 hourly prices) → `trigger_schedule` with a storage
 flex-model (`soc-at-start`, `soc-min`/`soc-max`, `power-capacity`) →
 `get_job_status` until `FINISHED` → `get_schedule` → the agent summarizes IDs,
@@ -136,7 +145,7 @@ Third-party packages can add tools by declaring an entry point:
 
 ```toml
 [project.entry-points."flexmeasures_mcp.tools"]
-my_plugin = "my_pkg.mcp_tools:register"   # register(mcp: FastMCP, settings) -> None
+my_plugin = "my_pkg.mcp_tools:register"   # register(mcp: MCPServer, settings) -> None
 ```
 
 Broken plugins are logged and skipped; they never prevent server startup.

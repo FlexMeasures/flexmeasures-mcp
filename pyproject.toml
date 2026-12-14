@@ -19,8 +19,11 @@ classifiers = [
     "Topic :: Scientific/Engineering",
 ]
 dependencies = [
-    "mcp>=1.10,<2",  # 2.x renamed FastMCP to MCPServer; port in a separate PR
-    "flexmeasures-client>=0.9",
+    "mcp>=2,<3",
+    # 0.10 upstreamed the forecast/schedule triggers, job status (which reports a
+    # 202 as QUEUED/STARTED instead of failing) and the automation CRUD this
+    # server used to implement itself.
+    "flexmeasures-client>=0.10",
     "pydantic>=2",
     "pydantic-settings>=2",
     "aiohttp>=3.9",

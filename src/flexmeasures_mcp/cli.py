@@ -49,9 +49,11 @@ def main() -> None:
         # Note: HTTP mode is single-identity - every caller acts as the
         # configured FlexMeasures user. Do not expose it publicly without
         # an authenticating proxy in front.
-        mcp.settings.host = args.host
-        mcp.settings.port = args.port
-    mcp.run(transport=args.transport)
+        # mcp 2.x moved the transport's bind options from the server settings
+        # onto run() itself.
+        mcp.run(transport="streamable-http", host=args.host, port=args.port)
+    else:
+        mcp.run(transport="stdio")
 
 
 if __name__ == "__main__":

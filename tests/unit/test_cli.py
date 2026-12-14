@@ -9,7 +9,6 @@ from flexmeasures_mcp import cli
 
 class FakeServer:
     def __init__(self):
-        self.settings = SimpleNamespace(host=None, port=None)
         self.runs = []
 
     def run(self, **kwargs):
@@ -61,6 +60,5 @@ def test_cli_configures_streamable_http(monkeypatch):
 
     cli.main()
 
-    assert fake.settings.host == "0.0.0.0"
-    assert fake.settings.port == 9000
-    assert fake.runs == [{"transport": "streamable-http"}]
+    # mcp 2.x takes the transport's bind options on run(), not on the server settings
+    assert fake.runs == [{"transport": "streamable-http", "host": "0.0.0.0", "port": 9000}]

@@ -177,7 +177,7 @@ async def test_read_only_prunes_plugin_write_tools(make_session, monkeypatch, ca
 
     assert "delete_everything" not in tools
     assert "get_something" in tools  # reads from plugins are still served
-    assert result.isError
+    assert result.is_error
     assert "removed tool delete_everything" in caplog.text
 
 

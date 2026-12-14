@@ -20,13 +20,13 @@ async def test_health_and_connection_info(make_session, mock_client):
         health = await session.call_tool("health_check", {})
         info = await session.call_tool("connection_info", {})
 
-    assert health.structuredContent == {
+    assert health.structured_content == {
         "host": "test-host",
         "flexmeasures_version": "3.0",
         "api_versions": ["3_0"],
         "services": {"database": "ok"},
     }
-    assert info.structuredContent == {
+    assert info.structured_content == {
         "host": "test-host",
         "user": {"id": 3},
         "account": {"id": 1},
@@ -61,10 +61,10 @@ async def test_asset_tools_pass_expected_options(make_session, mock_client):
             "update_asset", {"asset_id": 3, "updates": {"name": "updated"}}
         )
 
-    assert asset_types.structuredContent["result"] == [{"id": 1, "name": "site"}]
-    assert assets.structuredContent["result"] == [{"id": 2}]
-    assert created.structuredContent == {"id": 3}
-    assert updated.structuredContent == {"id": 3, "name": "updated"}
+    assert asset_types.structured_content["result"] == [{"id": 1, "name": "site"}]
+    assert assets.structured_content["result"] == [{"id": 2}]
+    assert created.structured_content == {"id": 3}
+    assert updated.structured_content == {"id": 3, "name": "updated"}
     mock_client.get_assets.assert_awaited_once_with(
         include_public=True,
         parse_json_fields=True,
@@ -142,20 +142,17 @@ async def test_sensor_data_forecast_and_job_tools(make_session, mock_client):
         )
         jobs = await session.call_tool("list_asset_jobs", {"asset_id": 4})
 
-    assert sensors.structuredContent["result"] == [{"id": 1}]
-    assert sensor.structuredContent == {"id": 1}
-    assert created.structuredContent == {"id": 2}
-    assert posted.structuredContent["n_values"] == 2
-    assert data.structuredContent == {"values": [1.0]}
-    assert forecast.structuredContent["forecast_id"] == SCHEDULE_UUID
-    assert forecast_values.structuredContent == {"values": [2.0]}
-    assert jobs.structuredContent == {"jobs": []}
+    assert sensors.structured_content["result"] == [{"id": 1}]
+    assert sensor.structured_content == {"id": 1}
+    assert created.structured_content == {"id": 2}
+    assert posted.structured_content["n_values"] == 2
+    assert data.structured_content == {"values": [1.0]}
+    assert forecast.structured_content["forecast_id"] == SCHEDULE_UUID
+    assert forecast_values.structured_content == {"values": [2.0]}
+    assert jobs.structured_content == {"jobs": []}
 async def test_trigger_schedule_returns_ids_and_next_steps(make_session, mock_client):
-    mock_client.trigger_schedule.return_value = {
-        "schedule": SCHEDULE_UUID,
-        "job_id": SCHEDULE_UUID,
-        "status": "ACCEPTED",
-    }
+    # flexmeasures-client returns the schedule UUID itself
+    mock_client.trigger_schedule.return_value = SCHEDULE_UUID
     async with make_session() as session:
         result = await session.call_tool(
             "trigger_schedule",
@@ -166,8 +163,8 @@ async def test_trigger_schedule_returns_ids_and_next_steps(make_session, mock_cl
                 "flex_model": [{"sensor": 12, "soc-at-start": "0 kWh"}],
             },
         )
-    assert not result.isError
-    data = result.structuredContent
+    assert not result.is_error
+    data = result.structured_content
     assert data["schedule_id"] == SCHEDULE_UUID
     assert data["job_id"] == SCHEDULE_UUID
     assert data["target"] == "asset:5"
@@ -184,9 +181,9 @@ async def test_get_schedule_pending_is_not_an_error(make_session, mock_client):
         result = await session.call_tool(
             "get_schedule", {"sensor_id": 12, "schedule_id": SCHEDULE_UUID}
         )
-    assert not result.isError
-    assert result.structuredContent["pending"] is True
-    assert "get_job_status" in result.structuredContent["hint"]
+    assert not result.is_error
+    assert result.structured_content["pending"] is True
+    assert "get_job_status" in result.structured_content["hint"]
 
 
 async def test_forbidden_maps_to_actionable_error(make_session, mock_client):
@@ -195,7 +192,7 @@ async def test_forbidden_maps_to_actionable_error(make_session, mock_client):
     )
     async with make_session() as session:
         result = await session.call_tool("get_asset", {"asset_id": 999})
-    assert result.isError
+    assert result.is_error
     text = result.content[0].text
     assert "Forbidden" in text and "another account" in text
 
@@ -210,12 +207,12 @@ async def test_get_job_status_passthrough(make_session, mock_client):
     mock_client.get_job_status.return_value = payload
     async with make_session() as session:
         result = await session.call_tool("get_job_status", {"job_id": SCHEDULE_UUID})
-    assert not result.isError
-    assert result.structuredContent == payload
+    assert not result.is_error
+    assert result.structured_content == payload
 
 
 async def test_create_report_automation_builds_payload(make_session, mock_client):
-    mock_client.add_automation.return_value = {"id": 1, "type": "reports"}
+    mock_client.add_automation.return_value = {"id": 1, "type": "reporting"}
     async with make_session() as session:
         result = await session.call_tool(
             "create_report_automation",
@@ -227,11 +224,12 @@ async def test_create_report_automation_builds_payload(make_session, mock_client
                 "parameters": {"input": [], "output": []},
             },
         )
-    assert not result.isError
-    payload = mock_client.add_automation.call_args.kwargs["automation"]
-    assert payload["type"] == "reports"
-    assert payload["generator"] == "PandasReporter"
-    assert payload["cronstr"] == "0 6 * * *"
+    assert not result.is_error
+    kwargs = mock_client.add_automation.call_args.kwargs
+    assert kwargs["automation_type"] == "reporting"
+    assert kwargs["data_generator"] == "PandasReporter"
+    assert kwargs["cron"] == "0 6 * * *"
+    assert kwargs["asset_id"] == 5
 
 
 async def test_create_automation_builds_optional_payload(make_session, mock_client):
@@ -241,7 +239,7 @@ async def test_create_automation_builds_optional_payload(make_session, mock_clie
             "create_automation",
             {
                 "asset_id": 5,
-                "type": "schedules",
+                "type": "scheduling",
                 "name": "daily schedule",
                 "cronstr": "15 7 * * *",
                 "parameters": {"duration": "PT24H"},
@@ -250,14 +248,15 @@ async def test_create_automation_builds_optional_payload(make_session, mock_clie
                 "active": False,
             },
         )
-    assert not result.isError
-    payload = mock_client.add_automation.call_args.kwargs["automation"]
-    assert payload == {
-        "type": "schedules",
+    assert not result.is_error
+    kwargs = mock_client.add_automation.call_args.kwargs
+    assert kwargs == {
+        "asset_id": 5,
         "name": "daily schedule",
-        "cronstr": "15 7 * * *",
+        "cron": "15 7 * * *",
+        "automation_type": "scheduling",
         "parameters": {"duration": "PT24H"},
-        "generator": "StorageScheduler",
+        "data_generator": "StorageScheduler",
         "config": {"queue": "scheduling"},
         "active": False,
     }
@@ -274,7 +273,7 @@ async def test_update_automation_sends_only_provided_fields(make_session, mock_c
                 "active": False,
             },
         )
-    assert not result.isError
+    assert not result.is_error
     assert mock_client.update_automation.call_args.kwargs["updates"] == {
         "active": False
     }
@@ -287,8 +286,8 @@ async def test_delete_tools_are_gated_and_call_client(make_session, mock_client)
             "delete_automation", {"asset_id": 5, "automation_id": 7}
         )
 
-    assert asset_result.structuredContent == {"deleted": True, "asset_id": 5}
-    assert automation_result.structuredContent == {
+    assert asset_result.structured_content == {"deleted": True, "asset_id": 5}
+    assert automation_result.structured_content == {
         "deleted": True,
         "automation_id": 7,
     }
@@ -296,7 +295,7 @@ async def test_delete_tools_are_gated_and_call_client(make_session, mock_client)
         asset_id=5, confirm_first=False
     )
     mock_client.delete_automation.assert_awaited_once_with(
-        asset_id=5, automation_id=7
+        asset_id=5, automation_id=7, confirm_first=False
     )
 
 
@@ -308,8 +307,8 @@ async def test_authenticate_swaps_credentials(make_session, mock_client):
             {"email": "new@example.com", "password": "new-secret"},
         )
 
-    assert not result.isError
-    assert result.structuredContent["authenticated"] is True
+    assert not result.is_error
+    assert result.structured_content["authenticated"] is True
     assert mock_client.email == "new@example.com"
     assert mock_client.password == "new-secret"
     assert mock_client.access_token is None

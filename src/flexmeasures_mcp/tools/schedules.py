@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.mcpserver import Context, MCPServer
 
 from flexmeasures_mcp.config import Settings
 from flexmeasures_mcp.deps import client
@@ -18,7 +18,7 @@ NEXT_STEPS = (
 )
 
 
-def register(mcp: FastMCP, settings: Settings) -> None:
+def register(mcp: MCPServer, settings: Settings) -> None:
     @write_tool(mcp, settings)
     @map_fm_errors
     async def trigger_schedule(
@@ -39,7 +39,10 @@ def register(mcp: FastMCP, settings: Settings) -> None:
         "power-capacity": "0.5 MW"}. flex_context can be omitted when it is
         stored on the asset. Returns a schedule UUID immediately; the job runs
         asynchronously on a worker."""
-        response = await client(ctx).trigger_schedule(
+        # flexmeasures-client returns the schedule UUID (with a sensor_id it
+        # resolves the sensor's asset and triggers on that, which FlexMeasures
+        # answers 202 to and the client accepts).
+        schedule_id = await client(ctx).trigger_schedule(
             start=start,
             duration=duration,
             flex_model=flex_model,
@@ -49,8 +52,8 @@ def register(mcp: FastMCP, settings: Settings) -> None:
             prior=prior,
         )
         return {
-            "schedule_id": response["schedule"],
-            "job_id": response.get("job_id", response["schedule"]),
+            "schedule_id": schedule_id,
+            "job_id": schedule_id,
             "target": f"asset:{asset_id}" if asset_id else f"sensor:{sensor_id}",
             "next_steps": NEXT_STEPS,
         }

@@ -6,7 +6,7 @@ import functools
 from typing import Any, Awaitable, Callable
 
 import aiohttp
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError
 
 from flexmeasures_mcp.client import JobPending
 
