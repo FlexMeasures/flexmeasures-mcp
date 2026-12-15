@@ -33,7 +33,9 @@ def fake_request(fm_client, monkeypatch, payload, status, calls: list | None = N
 
 async def test_polling_is_single_step(fm_client):
     """MCP tools must not block: the client never polls more than once."""
-    assert fm_client.max_polling_steps == 1
+    # max_request_attempts from flexmeasures-client 0.9.6, max_polling_steps before
+    attempts = getattr(fm_client, "max_request_attempts", None)
+    assert (attempts or fm_client.max_polling_steps) == 1
 
 
 async def test_trigger_forecast_accepts_202(fm_client, monkeypatch):

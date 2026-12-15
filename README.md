@@ -17,7 +17,7 @@ uvx flexmeasures-mcp          # run directly
 pipx install flexmeasures-mcp
 ```
 
-Requires Python 3.10+ and a FlexMeasures instance (yours, or a hosted one).
+Requires Python 3.11+ and a FlexMeasures instance (yours, or a hosted one).
 
 ## Configuration
 
