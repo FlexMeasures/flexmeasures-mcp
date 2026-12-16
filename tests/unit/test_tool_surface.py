@@ -216,3 +216,56 @@ async def test_plugin_entry_points_are_loaded_and_isolated(
     assert "plugin_echo" in tools
     assert json.loads(result.content[0].text) == {"plugin": True}
     assert "Failed to load flexmeasures_mcp.tools plugin bad" in caplog.text
+
+
+async def test_read_only_mutating_tools_refuse_when_called(make_session, mock_client):
+    """Absent from the listing is not enough: a client that already knows a
+    mutating tool's name (cached surface, hand-written call) must be refused,
+    and the refusal must happen before anything reaches FlexMeasures.
+    Gated tools are enabled here too, so read-only has to win over them at
+    call time, not only in the listing.
+    """
+    async with make_session(
+        read_only=True, enable_delete=True, enable_auth_tool=True
+    ) as session:
+        for name in sorted(WRITE_TOOLS | GATED_TOOLS):
+            result = await session.call_tool(name, {})
+            assert result.is_error, f"{name} was callable in read-only mode"
+
+    for method in (
+        "add_asset",
+        "update_asset",
+        "delete_asset",
+        "add_sensor",
+        "post_sensor_data",
+        "trigger_forecast",
+        "trigger_schedule",
+        "add_automation",
+        "update_automation",
+        "delete_automation",
+        "get_access_token",
+    ):
+        getattr(mock_client, method).assert_not_awaited()
+
+
+async def test_read_only_read_tools_still_work(make_session, mock_client):
+    """Read-only hides writes; it must not break the inspection surface."""
+    mock_client.get_versions.return_value = {
+        "server_version": "3.0",
+        "server_supports_api_versions": ["3_0"],
+    }
+    mock_client.get_health_ready.return_value = {"database": "ok"}
+    mock_client.get_assets.return_value = [{"id": 2, "name": "battery"}]
+    mock_client.get_sensor.return_value = {"id": 7, "unit": "kW"}
+
+    async with make_session(read_only=True) as session:
+        health = await session.call_tool("health_check", {})
+        assets = await session.call_tool("list_assets", {})
+        sensor = await session.call_tool("get_sensor", {"sensor_id": 7})
+
+    assert not health.is_error
+    assert health.structured_content["flexmeasures_version"] == "3.0"
+    assert not assets.is_error
+    assert assets.structured_content["result"] == [{"id": 2, "name": "battery"}]
+    assert not sensor.is_error
+    assert sensor.structured_content == {"id": 7, "unit": "kW"}
