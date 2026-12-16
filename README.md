@@ -168,6 +168,10 @@ uv run pytest -m e2e          # end-to-end (see tests/e2e/conftest.py)
 E2e tests need a live FlexMeasures stack with workers — use
 `tests/e2e/docker-compose.yml` (own Postgres + Redis), never a shared instance.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). AI tools are welcome under our AI policy: you own and can explain every line you submit, CI must be green, and you disclose which tools you used.
+
 ## License
 
 Apache 2.0
