@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.mcpserver import Context, MCPServer
 
 from flexmeasures_mcp.config import Settings
 from flexmeasures_mcp.deps import client
 from flexmeasures_mcp.errors import map_fm_errors
 
 
-def register(mcp: FastMCP, settings: Settings) -> None:
+def register(mcp: MCPServer, settings: Settings) -> None:
     @mcp.tool()
     @map_fm_errors
     async def get_job_status(job_id: str, ctx: Context) -> dict[str, Any]:

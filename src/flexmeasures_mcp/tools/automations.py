@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.mcpserver import Context, MCPServer
 
 from flexmeasures_mcp.config import Settings
 from flexmeasures_mcp.deps import client
@@ -17,7 +17,7 @@ from flexmeasures_mcp.errors import map_fm_errors
 from flexmeasures_mcp.tools import write_tool
 
 
-def register(mcp: FastMCP, settings: Settings) -> None:
+def register(mcp: MCPServer, settings: Settings) -> None:
     @write_tool(mcp, settings)
     @map_fm_errors
     async def create_automation(
@@ -32,25 +32,22 @@ def register(mcp: FastMCP, settings: Settings) -> None:
         active: bool = True,
     ) -> dict[str, Any]:
         """Create a recurring automation on an asset. type is one of
-        "forecasts", "schedules" or "reports"; cronstr is a cron expression
+        "forecasting", "scheduling" or "reporting"; cronstr is a cron expression
         (e.g. "0 6 * * *" for daily at 06:00). parameters follow the type's
         schema: for schedules, a schedule-trigger message; for forecasts/
         reports, the generator's parameters. generator names a data generator
         class (required for reports, e.g. "PandasReporter"; forecasts default
         to "TrainPredictPipeline"). Requires delete-rights on the asset."""
-        payload: dict = {
-            "type": type,
-            "name": name,
-            "cronstr": cronstr,
-            "active": active,
-        }
-        if parameters is not None:
-            payload["parameters"] = parameters
-        if generator is not None:
-            payload["generator"] = generator
-        if config is not None:
-            payload["config"] = config
-        return await client(ctx).add_automation(asset_id=asset_id, automation=payload)
+        return await client(ctx).add_automation(
+            asset_id=asset_id,
+            name=name,
+            cron=cronstr,
+            automation_type=type,
+            parameters=parameters,
+            data_generator=generator,
+            config=config,
+            active=active,
+        )
 
     @write_tool(mcp, settings)
     @map_fm_errors
@@ -68,17 +65,15 @@ def register(mcp: FastMCP, settings: Settings) -> None:
         appear after the cron first fires). generator e.g. "PandasReporter";
         parameters define input/output sensors and the computation. Check
         results by reading the output sensor(s) with get_sensor_data."""
-        payload = {
-            "type": "reports",
-            "name": name,
-            "cronstr": cronstr,
-            "generator": generator,
-            "parameters": parameters,
-            "active": True,
-        }
-        if config is not None:
-            payload["config"] = config
-        return await client(ctx).add_automation(asset_id=asset_id, automation=payload)
+        return await client(ctx).add_automation(
+            asset_id=asset_id,
+            name=name,
+            cron=cronstr,
+            automation_type="reporting",
+            parameters=parameters,
+            data_generator=generator,
+            config=config,
+        )
 
     @mcp.tool()
     @map_fm_errors
@@ -108,9 +103,11 @@ def register(mcp: FastMCP, settings: Settings) -> None:
         """Update an automation's name, cron schedule or active flag. Other
         fields (type, parameters, generator) are immutable - recreate the
         automation to change them."""
+        # The API fields are `name`, `cron` and `active`; the client passes a
+        # dict on as given, so name the cron field the way the server knows it.
         updates = {
             k: v
-            for k, v in {"name": name, "cronstr": cronstr, "active": active}.items()
+            for k, v in {"name": name, "cron": cronstr, "active": active}.items()
             if v is not None
         }
         return await client(ctx).update_automation(
@@ -125,7 +122,10 @@ def register(mcp: FastMCP, settings: Settings) -> None:
             asset_id: int, automation_id: int, ctx: Context
         ) -> dict[str, Any]:
             """Delete an automation. Irreversible."""
+            # confirm_first would prompt on stdin; a server has nobody to ask.
             await client(ctx).delete_automation(
-                asset_id=asset_id, automation_id=automation_id
+                asset_id=asset_id,
+                automation_id=automation_id,
+                confirm_first=False,
             )
             return {"deleted": True, "automation_id": automation_id}

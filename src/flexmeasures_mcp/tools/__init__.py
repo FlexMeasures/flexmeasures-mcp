@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from flexmeasures_mcp.config import Settings
 
 
-def write_tool(mcp: FastMCP, settings: Settings) -> Callable:
+def write_tool(mcp: MCPServer, settings: Settings) -> Callable:
     """Like ``mcp.tool()``, but skips registration in read-only mode.
 
     Use for every tool that mutates server state: creating, updating or

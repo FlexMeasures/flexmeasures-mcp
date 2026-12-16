@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from mcp.server.fastmcp import Context
+from mcp.server.mcpserver import Context
 
 from flexmeasures_mcp.client import ExtendedFlexMeasuresClient
 from flexmeasures_mcp.config import Settings

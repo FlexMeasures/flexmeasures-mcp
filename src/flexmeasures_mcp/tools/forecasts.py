@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.mcpserver import Context, MCPServer
 
 from flexmeasures_mcp.config import Settings
 from flexmeasures_mcp.deps import client
@@ -12,7 +12,7 @@ from flexmeasures_mcp.errors import map_fm_errors
 from flexmeasures_mcp.tools import write_tool
 
 
-def register(mcp: FastMCP, settings: Settings) -> None:
+def register(mcp: MCPServer, settings: Settings) -> None:
     @write_tool(mcp, settings)
     @map_fm_errors
     async def trigger_forecast(

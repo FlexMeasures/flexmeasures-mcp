@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from flexmeasures_mcp.config import Settings
 
@@ -52,7 +52,7 @@ https://flexmeasures.readthedocs.io/latest/features/scheduling.html
 """
 
 
-def register(mcp: FastMCP, settings: Settings) -> None:
+def register(mcp: MCPServer, settings: Settings) -> None:
     @mcp.resource("flexmeasures://docs/flex-model")
     def flex_model_doc() -> str:
         """Cheat sheet for describing device flexibility (flex-model)."""

@@ -1,4 +1,4 @@
-"""FastMCP server wiring: lifespan, tool/prompt/resource registration."""
+"""MCP server wiring: lifespan, tool/prompt/resource registration."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from importlib.metadata import entry_points
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from flexmeasures_mcp.client import ExtendedFlexMeasuresClient
 from flexmeasures_mcp.config import Settings
@@ -39,7 +39,7 @@ def default_client_factory(settings: Settings) -> ExtendedFlexMeasuresClient:
 def create_server(
     settings: Settings | None = None,
     client_factory: Callable[[Settings], ExtendedFlexMeasuresClient] | None = None,
-) -> FastMCP:
+) -> MCPServer:
     settings = settings or Settings()
     client_factory = client_factory or default_client_factory
 
@@ -50,7 +50,7 @@ def create_server(
         )
 
     @asynccontextmanager
-    async def lifespan(_server: FastMCP) -> AsyncIterator[AppContext]:
+    async def lifespan(_server: MCPServer) -> AsyncIterator[AppContext]:
         client = client_factory(settings)
         try:
             yield AppContext(client=client, settings=settings)
@@ -76,7 +76,7 @@ def create_server(
             "get_job_status until FINISHED, then fetch results."
         )
 
-    mcp = FastMCP(
+    mcp = MCPServer(
         "FlexMeasures",
         instructions=instructions,
         lifespan=lifespan,
@@ -86,7 +86,7 @@ def create_server(
     return mcp
 
 
-def _register_all(mcp: FastMCP, settings: Settings) -> None:
+def _register_all(mcp: MCPServer, settings: Settings) -> None:
     from flexmeasures_mcp import prompts, resources
     from flexmeasures_mcp.tools import (
         assets,
@@ -118,7 +118,7 @@ def _register_all(mcp: FastMCP, settings: Settings) -> None:
         _prune_to_read_surface(mcp)
 
 
-def _prune_to_read_surface(mcp: FastMCP) -> None:
+def _prune_to_read_surface(mcp: MCPServer) -> None:
     """Drop every registered tool outside the documented read surface.
 
     ``write_tool`` already stops the built-in mutating tools from being

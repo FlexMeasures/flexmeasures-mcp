@@ -18,7 +18,7 @@ import os
 from contextlib import asynccontextmanager
 
 import pytest
-from mcp.shared.memory import create_connected_server_and_client_session
+from mcp import Client
 
 from flexmeasures_mcp.config import Settings
 from flexmeasures_mcp.server import create_server
@@ -36,7 +36,7 @@ async def _wait_for_health(session):
         except Exception as exc:  # noqa: BLE001 - startup can fail in several layers
             last_error = exc
         else:
-            if not result.isError:
+            if not result.is_error:
                 return
             last_error = result.content
         await asyncio.sleep(HEALTH_SECONDS)
@@ -55,9 +55,9 @@ def live_session():
             **settings_kwargs,
         )
         server = create_server(settings=settings)
-        async with create_connected_server_and_client_session(
-            server._mcp_server
-        ) as session:
+        # mcp 2.x: connect to the server instance in-process (the old
+        # create_connected_server_and_client_session helper is gone).
+        async with Client(server, mode="legacy") as session:
             await _wait_for_health(session)
             yield session
 

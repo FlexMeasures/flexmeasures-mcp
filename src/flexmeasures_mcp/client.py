@@ -1,15 +1,18 @@
-"""Extended FlexMeasures API client.
+"""The FlexMeasures API client the MCP tools use.
 
-Subclasses the async ``flexmeasures-client`` and adds the endpoints an MCP
-server needs that the upstream client does not cover yet (forecast trigger and
-retrieval, generic job status, asset jobs, automations CRUD, health).
-The new methods are candidates for upstreaming to flexmeasures-client.
+``flexmeasures-client`` 0.10 ships most of what this server needs - scheduling
+and forecast triggers, job status that reports a 202 as ``QUEUED``/``STARTED``
+instead of failing, automation CRUD - so this subclass keeps only the gaps:
 
-Async job semantics: FlexMeasures returns 202 (Accepted) when it enqueues a
-job (and, from API v3.0-32 on, also while polling an unfinished schedule).
-Older servers signal "schedule not ready" with a 400 UNKNOWN_SCHEDULE, which
-the base client turns into polling; we configure single-step polling so MCP
-tools return quickly instead of blocking.
+* ``get_schedule`` and ``get_forecast`` answer "pending" instead of polling. The
+  tools tell an agent to poll ``get_job_status`` itself, so a read never blocks
+  on a worker.
+* ``get_asset_jobs`` and ``get_health_ready``, which the client does not wrap.
+
+Async job semantics: FlexMeasures answers 202 to a GET of a job that has not
+finished (API v3.0-32 and later). The client polls such a response until its
+attempt budget runs out; we pass it through instead and raise ``JobPending``,
+which ``errors.py`` turns into a structured pending result for the agent.
 """
 
 from __future__ import annotations
@@ -23,6 +26,9 @@ from flexmeasures_client import FlexMeasuresClient
 #: statuses that signal an accepted (enqueued) asynchronous job
 ACCEPTED_STATUSES = (200, 202)
 
+#: the FlexMeasures server version from which a schedule accepts a unit parameter
+SERVER_SIDE_UNIT_CONVERSION = "0.32.0"
+
 
 class JobPending(Exception):
     """The asynchronous job exists but has not finished yet."""
@@ -34,59 +40,62 @@ class JobPending(Exception):
 
 @dataclass
 class ExtendedFlexMeasuresClient(FlexMeasuresClient):
-    """FlexMeasuresClient plus forecasts, jobs, automations and health."""
+    """FlexMeasuresClient plus pending-aware reads and the MCP server's gaps."""
 
     def __post_init__(self, *init_vars):
-        # MCP tools must not block: never poll more than once.
-        # flexmeasures-client 0.9.6 renamed max_polling_steps to max_request_attempts;
-        # the old name became an InitVar, which dataclasses pass on positionally.
-        if hasattr(FlexMeasuresClient, "max_request_attempts"):
-            super().__post_init__(*init_vars)
-            self.max_request_attempts = 1
-        else:
-            self.max_polling_steps = 1
-            super().__post_init__()
+        # flexmeasures-client 0.9.6+ passes its deprecated settings aliases
+        # (max_polling_steps and friends) on positionally; hand them to the base
+        # class. Then keep an MCP tool from blocking: one attempt per request and
+        # no retry loop - an agent polls get_job_status itself.
+        super().__post_init__(*init_vars)
+        self.max_request_attempts = 1
 
-    # -- scheduling (override: accept 202 from API v3.0-32, keep 200 for older servers)
+    # -- reads of a job's result: answer pending, never poll
 
-    async def trigger_schedule(  # type: ignore[override]
+    async def get_schedule(
         self,
-        start: str | datetime,
-        duration: str | timedelta,
-        flex_model: dict | list[dict] | None = None,
-        flex_context: dict | None = None,
-        sensor_id: int | None = None,
-        asset_id: int | None = None,
-        prior: str | datetime | None = None,
+        sensor_id: int,
+        schedule_id: str,
+        duration: str | timedelta | None = None,
+        unit: str | None = None,
     ) -> dict:
-        """Trigger a scheduling job; returns the response body (with the job UUID
-        under both "schedule" and, on newer servers, "job_id")."""
-        if (sensor_id is None) == (asset_id is None):
-            raise ValueError("Pass either a sensor_id or an asset_id.")
-        message: dict = {
-            "start": pd.Timestamp(start).isoformat(),
-            "duration": pd.Timedelta(duration).isoformat(),
-        }
-        if flex_model is not None:
-            message["flex-model"] = flex_model
-        if flex_context is not None:
-            message["flex-context"] = flex_context
-        if prior is not None:
-            message["prior"] = pd.Timestamp(prior).isoformat()
+        """The schedule values, or JobPending while the worker is still on it.
 
-        if sensor_id is not None:
-            uri = f"sensors/{sensor_id}/schedules/trigger"
-        else:
-            uri = f"assets/{asset_id}/schedules/trigger"
-        response, status = await self.request(uri=uri, json_payload=message)
-        self._check_accepted(status)
-        if not isinstance(response, dict) or not isinstance(
-            response.get("schedule"), str
+        :param unit: desired unit for the values; converted by the server on
+                     FlexMeasures 0.32.0 and later. On older servers the values
+                     come in the sensor's own unit.
+        """
+        params: dict = {}
+        if duration is not None:
+            params["duration"] = pd.Timedelta(duration).isoformat()
+        if unit is not None and await self.server_version_at_least(
+            SERVER_SIDE_UNIT_CONVERSION
         ):
-            raise ValueError(f"Expected a schedule ID, but got: {response}")
+            params["unit"] = unit
+        response, status = await self.request(
+            uri=f"sensors/{sensor_id}/schedules/{schedule_id}",
+            method="GET",
+            params=params,
+            pass_through_statuses=frozenset({202}),
+        )
+        self._raise_if_pending(status, response, "Scheduling")
+        if status != 200:
+            raise ValueError(f"Request failed with status code {status}: {response}")
         return response
 
-    # -- forecasting
+    async def get_forecast(self, sensor_id: int, forecast_id: str) -> dict:
+        """The forecast values, or JobPending while the worker is still on it."""
+        response, status = await self.request(
+            uri=f"sensors/{sensor_id}/forecasts/{forecast_id}",
+            method="GET",
+            pass_through_statuses=frozenset({202}),
+        )
+        self._raise_if_pending(status, response, "Forecasting")
+        if status != 200:
+            raise ValueError(f"Request failed with status code {status}: {response}")
+        return response
+
+    # -- forecasting (the client's trigger has a different surface; keep ours)
 
     async def trigger_forecast(
         self,
@@ -120,29 +129,7 @@ class ExtendedFlexMeasuresClient(FlexMeasuresClient):
             raise ValueError(f"Expected a forecast job ID, but got: {response}")
         return response
 
-    async def get_forecast(self, sensor_id: int, forecast_id: str) -> dict:
-        """Get forecast results. Raises JobPending while the job is unfinished."""
-        response, status = await self.request(
-            uri=f"sensors/{sensor_id}/forecasts/{forecast_id}",
-            method="GET",
-        )
-        if status == 202:
-            raise JobPending(
-                response.get("message", "Forecasting job still in progress."),
-                status=response.get("status"),
-            )
-        if status != 200:
-            raise ValueError(f"Request failed with status code {status}: {response}")
-        return response
-
-    # -- jobs
-
-    async def get_job_status(self, job_id: str) -> dict:
-        """Get the status of any background job (scheduling, forecasting, ...)."""
-        response, status = await self.request(uri=f"jobs/{job_id}", method="GET")
-        if status != 200:
-            raise ValueError(f"Request failed with status code {status}: {response}")
-        return response
+    # -- jobs of an asset (not in the client)
 
     async def get_asset_jobs(self, asset_id: int) -> dict:
         """List background jobs related to an asset."""
@@ -153,54 +140,6 @@ class ExtendedFlexMeasuresClient(FlexMeasuresClient):
             raise ValueError(f"Request failed with status code {status}: {response}")
         return response
 
-    # -- automations (requires a FlexMeasures server with automations support)
-
-    async def get_automations(self, asset_id: int) -> list | dict:
-        response, status = await self.request(
-            uri=f"assets/{asset_id}/automations", method="GET"
-        )
-        if status != 200:
-            raise ValueError(f"Request failed with status code {status}: {response}")
-        return response
-
-    async def get_automation(self, asset_id: int, automation_id: int) -> dict:
-        response, status = await self.request(
-            uri=f"assets/{asset_id}/automations/{automation_id}", method="GET"
-        )
-        if status != 200:
-            raise ValueError(f"Request failed with status code {status}: {response}")
-        return response
-
-    async def add_automation(self, asset_id: int, automation: dict) -> dict:
-        response, status = await self.request(
-            uri=f"assets/{asset_id}/automations",
-            method="POST",
-            json_payload=automation,
-        )
-        if status not in (200, 201):
-            raise ValueError(f"Request failed with status code {status}: {response}")
-        return response
-
-    async def update_automation(
-        self, asset_id: int, automation_id: int, updates: dict
-    ) -> dict:
-        response, status = await self.request(
-            uri=f"assets/{asset_id}/automations/{automation_id}",
-            method="PATCH",
-            json_payload=updates,
-        )
-        if status != 200:
-            raise ValueError(f"Request failed with status code {status}: {response}")
-        return response
-
-    async def delete_automation(self, asset_id: int, automation_id: int) -> None:
-        _response, status = await self.request(
-            uri=f"assets/{asset_id}/automations/{automation_id}",
-            method="DELETE",
-        )
-        if status not in (200, 204):
-            raise ValueError(f"Request failed with status code {status}")
-
     # -- health
 
     async def get_health_ready(self) -> dict:
@@ -210,6 +149,17 @@ class ExtendedFlexMeasuresClient(FlexMeasuresClient):
         return response
 
     # -- helpers
+
+    @staticmethod
+    def _raise_if_pending(status: int, response: object, what: str) -> None:
+        """Turn a passed-through 202 into JobPending, with the server's own status."""
+        if status != 202:
+            return
+        body = response if isinstance(response, dict) else {}
+        raise JobPending(
+            body.get("message", f"{what} job still in progress."),
+            status=body.get("status"),
+        )
 
     @staticmethod
     def _check_accepted(status: int) -> None:

@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock
 
 import pytest
-from mcp.shared.memory import create_connected_server_and_client_session
+from mcp import Client
 
 from flexmeasures_mcp.client import ExtendedFlexMeasuresClient
 from flexmeasures_mcp.config import Settings
@@ -20,8 +20,13 @@ def mock_client():
 
 @pytest.fixture
 def make_session(mock_client):
-    """Yield an in-process MCP client session talking to a server whose
-    FlexMeasures client is mocked."""
+    """Yield an in-process MCP client talking to a server whose FlexMeasures
+    client is mocked.
+
+    mcp 2.x dropped ``mcp.shared.memory.create_connected_server_and_client_session``
+    in favour of passing the server instance to ``mcp.Client`` directly. Legacy
+    mode keeps the handshake-era result shapes these tests assert on.
+    """
 
     @asynccontextmanager
     async def _make(**settings_kwargs):
@@ -29,9 +34,7 @@ def make_session(mock_client):
             host="test-host", email="test@seita.nl", password="secret", **settings_kwargs
         )
         server = create_server(settings=settings, client_factory=lambda _s: mock_client)
-        async with create_connected_server_and_client_session(
-            server._mcp_server
-        ) as session:
+        async with Client(server, mode="legacy") as session:
             yield session
 
     return _make

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import aiohttp
 import pytest
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError
 
 from flexmeasures_mcp.client import JobPending
 from flexmeasures_mcp.errors import _describe_http_error, map_fm_errors

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from flexmeasures_mcp.config import Settings
 
 
-def register(mcp: FastMCP, settings: Settings) -> None:
+def register(mcp: MCPServer, settings: Settings) -> None:
     if not settings.read_only:
         _register_write_prompts(mcp)
 
@@ -40,7 +40,7 @@ def register(mcp: FastMCP, settings: Settings) -> None:
 {final_step}"""
 
 
-def _register_write_prompts(mcp: FastMCP) -> None:
+def _register_write_prompts(mcp: MCPServer) -> None:
     @mcp.prompt()
     def build_site_and_run_schedule(
         site_name: str,
