@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import functools
-from typing import Any, Awaitable, Callable
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 import aiohttp
 from mcp.server.mcpserver.exceptions import ToolError
@@ -42,13 +43,21 @@ def map_fm_errors(
             return await func(*args, **kwargs)
         except JobPending as e:
             return _pending_result(str(e), status=e.status)
-        except aiohttp.ContentTypeError as e:
-            raise ToolError(
-                f"Unexpected (non-JSON) response from the FlexMeasures server: {e}"
-            ) from e
-        except aiohttp.ClientResponseError as e:
-            raise ToolError(_describe_http_error(e.status, e.message)) from e
-        except (aiohttp.ClientConnectorError, ConnectionError) as e:
+        except (
+            aiohttp.ClientResponseError,
+            aiohttp.ClientConnectorError,
+            ConnectionError,
+        ) as e:
+            # flexmeasures-client wraps aiohttp errors in ConnectionError.
+            response = e if isinstance(e, aiohttp.ClientResponseError) else e.__cause__
+            if isinstance(response, aiohttp.ContentTypeError):
+                raise ToolError(
+                    f"Unexpected (non-JSON) response from the FlexMeasures server: {response}"
+                ) from e
+            if isinstance(response, aiohttp.ClientResponseError):
+                raise ToolError(
+                    _describe_http_error(response.status, response.message)
+                ) from e
             raise ToolError(
                 f"Cannot reach the FlexMeasures server: {e}. "
                 "Check FLEXMEASURES_HOST and FLEXMEASURES_SSL."

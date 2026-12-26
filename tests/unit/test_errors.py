@@ -61,6 +61,29 @@ async def test_client_response_error_becomes_tool_error():
         await tool()
 
 
+@pytest.mark.parametrize(
+    ("cause", "expected"),
+    [
+        (aiohttp.ClientResponseError(None, (), status=404), "Not found (404)"),
+        (aiohttp.ClientResponseError(None, (), status=403), "Forbidden (403)"),
+        (
+            aiohttp.ContentTypeError(SimpleNamespace(real_url="http://test-host"), ()),
+            "non-JSON",
+        ),
+        (TimeoutError(), "Cannot reach"),
+    ],
+)
+async def test_connection_error_with_client_cause(cause, expected):
+    @map_fm_errors
+    async def tool():
+        raise ConnectionError("API request failed") from cause
+
+    with pytest.raises(ToolError) as excinfo:
+        await tool()
+
+    assert expected in str(excinfo.value)
+
+
 async def test_connection_error_becomes_tool_error():
     @map_fm_errors
     async def tool():
