@@ -14,7 +14,8 @@ from flexmeasures_mcp.tools import write_tool
 NEXT_STEPS = (
     "Poll get_job_status(job_id=<schedule_id>) until status is FINISHED "
     "(FAILED includes exc_info explaining why), then call "
-    "get_schedule(sensor_id=<power sensor>, schedule_id=<schedule_id>)."
+    "get_schedule(sensor_id=<power sensor>, schedule_id=<schedule_id>, "
+    "duration={duration!r})."
 )
 
 
@@ -55,7 +56,7 @@ def register(mcp: MCPServer, settings: Settings) -> None:
             "schedule_id": schedule_id,
             "job_id": schedule_id,
             "target": f"asset:{asset_id}" if asset_id else f"sensor:{sensor_id}",
-            "next_steps": NEXT_STEPS,
+            "next_steps": NEXT_STEPS.format(duration=duration),
         }
 
     @mcp.tool()
@@ -68,6 +69,10 @@ def register(mcp: MCPServer, settings: Settings) -> None:
     ) -> dict[str, Any]:
         """Retrieve the power schedule computed by a finished scheduling job,
         for one device's power sensor. Returns {values, start, duration, unit}.
+        The API defaults to the first 6 hours (PT6H) if duration is omitted.
+        For the full schedule, pass the same duration as in trigger_schedule
+        (e.g. "PT24H" for a full day).
+
         If the job is still running you get a pending result - poll
         get_job_status instead of retrying this in a tight loop. For multi-
         device schedules, call this once per device power sensor with the same
