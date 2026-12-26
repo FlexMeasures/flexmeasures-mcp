@@ -21,7 +21,7 @@ pytestmark = [
 
 POLL_SECONDS = float(os.environ.get("FLEXMEASURES_E2E_POLL_SECONDS", "2"))
 POLL_ATTEMPTS = int(os.environ.get("FLEXMEASURES_E2E_POLL_ATTEMPTS", "120"))
-SCHEDULE_HOURS = int(os.environ.get("FLEXMEASURES_E2E_SCHEDULE_HOURS", "6"))
+SCHEDULE_HOURS = int(os.environ.get("FLEXMEASURES_E2E_SCHEDULE_HOURS", "24"))
 
 
 async def _poll_job(session, job_id: str) -> dict:
@@ -142,11 +142,17 @@ async def test_build_site_and_run_schedule(live_session):
         assert job["status"] == "FINISHED", job
 
         schedule = await session.call_tool(
-            "get_schedule", {"sensor_id": power["id"], "schedule_id": schedule_id}
+            "get_schedule",
+            {
+                "sensor_id": power["id"],
+                "schedule_id": schedule_id,
+                "duration": duration,
+            },
         )
         assert not schedule.is_error, schedule.content
         values = schedule.structured_content["values"]
-        assert len(values) > 0
+        # The power sensor above has an hourly resolution.
+        assert len(values) == SCHEDULE_HOURS
 
 
 async def test_error_cases(live_session):

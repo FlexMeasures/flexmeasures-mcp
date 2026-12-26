@@ -129,8 +129,11 @@ battery with `parent_asset_id`) →
 `update_asset` to point the parent's flex-context at the price sensor →
 `post_sensor_data` (24 hourly prices) → `trigger_schedule` with a storage
 flex-model (`soc-at-start`, `soc-min`/`soc-max`, `power-capacity`) →
-`get_job_status` until `FINISHED` → `get_schedule` → the agent summarizes IDs,
-data ranges, job UUIDs and the schedule.
+`get_job_status` until `FINISHED` → `get_schedule` with `duration="PT24H"` →
+the agent summarizes IDs, data ranges, job UUIDs and the schedule.
+
+Pass the same duration to `get_schedule` as to `trigger_schedule` to retrieve
+the full schedule. If omitted, the API defaults to the first 6 hours (`PT6H`).
 
 ## Reports
 

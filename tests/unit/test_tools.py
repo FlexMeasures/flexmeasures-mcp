@@ -169,8 +169,22 @@ async def test_trigger_schedule_returns_ids_and_next_steps(make_session, mock_cl
     assert data["job_id"] == SCHEDULE_UUID
     assert data["target"] == "asset:5"
     assert "get_job_status" in data["next_steps"]
+    assert "duration='PT24H'" in data["next_steps"]
     kwargs = mock_client.trigger_schedule.call_args.kwargs
     assert kwargs["asset_id"] == 5 and kwargs["sensor_id"] is None
+
+
+async def test_get_schedule_for_full_day(make_session, mock_client):
+    # A day of quarter-hourly values, including the hours beyond the API default.
+    values = [float(i) for i in range(96)]
+    mock_client.get_schedule.return_value = {"duration": "PT24H", "values": values}
+    args = {"sensor_id": 12, "schedule_id": SCHEDULE_UUID, "duration": "PT24H"}
+    async with make_session() as session:
+        result = await session.call_tool("get_schedule", args)
+
+    assert not result.is_error
+    mock_client.get_schedule.assert_awaited_once_with(**args)
+    assert result.structured_content["values"] == values
 
 
 async def test_get_schedule_pending_is_not_an_error(make_session, mock_client):

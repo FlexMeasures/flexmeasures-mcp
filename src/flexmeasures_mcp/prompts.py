@@ -64,7 +64,7 @@ def _register_write_prompts(mcp: MCPServer) -> None:
    {{"soc-at-start": "0 kWh", "soc-min": "0 kWh", "soc-max": "{battery_capacity_kwh} kWh", "power-capacity": "{battery_power_kw} kW"}}
    (as a list of one dict with a "sensor" key if you target the asset).
 8. Poll get_job_status(job_id=<schedule UUID>) until FINISHED (if FAILED, read exc_info, fix the flex-model or data, and re-trigger).
-9. Call get_schedule(sensor_id=<battery power sensor>, schedule_id=<UUID>) to retrieve the schedule.
+9. Call get_schedule(sensor_id=<battery power sensor>, schedule_id=<UUID>, duration="PT24H") to retrieve the full 24 hours. Without duration the API returns only the first 6 hours.
 10. Summarize: created asset and sensor IDs, the data range posted, job UUIDs, and the schedule's start, duration and first values. Explain in one or two sentences why the schedule looks the way it does (e.g. charging in cheap hours)."""
 
     @mcp.prompt()
