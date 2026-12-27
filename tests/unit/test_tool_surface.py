@@ -133,6 +133,17 @@ async def test_prompts_and_resources(make_session):
     assert "flexmeasures://docs/flex-context" in resources
 
 
+async def test_schedule_duration_is_explained(make_session):
+    """Without a duration, get_schedule returns only the first 6 hours."""
+    async with make_session() as session:
+        tools = {t.name: t for t in (await session.list_tools()).tools}
+        prompt = await session.get_prompt(
+            "build_site_and_run_schedule", {"site_name": "Demo"}
+        )
+    assert "only the first 6 hours" in tools["get_schedule"].description
+    assert 'schedule_id=<UUID>, duration="PT24H")' in prompt.messages[0].content.text
+
+
 async def test_prompt_rendering_and_openapi_resource(make_session):
     async with make_session(ssl=True) as session:
         prompt = await session.get_prompt(
