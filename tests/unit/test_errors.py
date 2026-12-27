@@ -70,6 +70,56 @@ async def test_connection_error_becomes_tool_error():
         await tool()
 
 
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [(403, r"Forbidden \(403\)"), (404, r"Not found \(404\)")],
+)
+async def test_http_error_wrapped_by_client_keeps_its_hint(status, expected):
+    @map_fm_errors
+    async def tool():
+        raise ConnectionError("API error") from aiohttp.ClientResponseError(
+            request_info=None, history=(), status=status, message="wrapped"
+        )
+
+    with pytest.raises(ToolError, match=expected):
+        await tool()
+
+
+async def test_content_type_error_wrapped_by_client_keeps_its_message():
+    error = aiohttp.ContentTypeError(
+        request_info=SimpleNamespace(real_url="http://test-host"),
+        history=(),
+        message="text/html",
+    )
+
+    @map_fm_errors
+    async def unwrapped():
+        raise error
+
+    @map_fm_errors
+    async def wrapped():
+        raise ConnectionError("API error") from error
+
+    with pytest.raises(ToolError, match="non-JSON") as expected:
+        await unwrapped()
+    with pytest.raises(ToolError) as actual:
+        await wrapped()
+    assert str(actual.value) == str(expected.value)
+
+
+@pytest.mark.parametrize(
+    "cause",
+    [aiohttp.ClientConnectorError(None, OSError("refused")), TimeoutError()],
+)
+async def test_unreachable_server_wrapped_by_client_is_still_unreachable(cause):
+    @map_fm_errors
+    async def tool():
+        raise ConnectionError("API error") from cause
+
+    with pytest.raises(ToolError, match="Cannot reach"):
+        await tool()
+
+
 async def test_content_type_error_becomes_tool_error():
     @map_fm_errors
     async def tool():

@@ -42,13 +42,12 @@ def map_fm_errors(
             return await func(*args, **kwargs)
         except JobPending as e:
             return _pending_result(str(e), status=e.status)
-        except aiohttp.ContentTypeError as e:
-            raise ToolError(
-                f"Unexpected (non-JSON) response from the FlexMeasures server: {e}"
-            ) from e
         except aiohttp.ClientResponseError as e:
-            raise ToolError(_describe_http_error(e.status, e.message)) from e
+            raise ToolError(_describe_response_error(e)) from e
         except (aiohttp.ClientConnectorError, ConnectionError) as e:
+            # flexmeasures-client also wraps error responses, such as a 404
+            if isinstance(e.__cause__, aiohttp.ClientResponseError):
+                raise ToolError(_describe_response_error(e.__cause__)) from e
             raise ToolError(
                 f"Cannot reach the FlexMeasures server: {e}. "
                 "Check FLEXMEASURES_HOST and FLEXMEASURES_SSL."
@@ -61,6 +60,12 @@ def map_fm_errors(
             raise ToolError(message) from e
 
     return wrapper
+
+
+def _describe_response_error(error: aiohttp.ClientResponseError) -> str:
+    if isinstance(error, aiohttp.ContentTypeError):
+        return f"Unexpected (non-JSON) response from the FlexMeasures server: {error}"
+    return _describe_http_error(error.status, error.message)
 
 
 def _describe_http_error(status: int, message: str) -> str:

@@ -154,6 +154,7 @@ async def test_error_cases(live_session):
         # nonexistent sensor
         missing = await session.call_tool("get_sensor", {"sensor_id": 999999})
         assert missing.is_error
+        assert "Not found (404)" in missing.content[0].text
 
         # invalid flex-model field -> validation error surfaced, not a crash
         bad = await session.call_tool(
