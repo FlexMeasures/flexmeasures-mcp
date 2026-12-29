@@ -5,7 +5,13 @@ from __future__ import annotations
 import json
 import re
 
+import pytest
+from mcp import Client
+from mcp.server.mcpserver import MCPServer
+
 from flexmeasures_mcp import server as server_module
+from flexmeasures_mcp.config import Settings
+from flexmeasures_mcp.tools import write_tool
 
 EXPECTED_TOOLS = {
     "health_check",
@@ -216,3 +222,141 @@ async def test_plugin_entry_points_are_loaded_and_isolated(
     assert "plugin_echo" in tools
     assert json.loads(result.content[0].text) == {"plugin": True}
     assert "Failed to load flexmeasures_mcp.tools plugin bad" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("raw_value", "expected_read_only"),
+    [("true", True), ("1", True), ("false", False), ("0", False)],
+)
+async def test_read_only_env_var_controls_surface(
+    monkeypatch, mock_client, raw_value, expected_read_only
+):
+    monkeypatch.setenv("FLEXMEASURES_MCP_READ_ONLY", raw_value)
+    settings = Settings(host="test-host", email="test@seita.nl", password="secret")
+    assert settings.read_only is expected_read_only
+
+    server = server_module.create_server(
+        settings=settings, client_factory=lambda _s: mock_client
+    )
+    async with Client(server, mode="legacy") as session:
+        tools = {t.name for t in (await session.list_tools()).tools}
+
+    expected = EXPECTED_TOOLS - WRITE_TOOLS if expected_read_only else EXPECTED_TOOLS
+    assert tools == expected
+
+
+async def test_env_var_gating_combinations(monkeypatch, mock_client, caplog):
+    monkeypatch.delenv("FLEXMEASURES_MCP_READ_ONLY", raising=False)
+    monkeypatch.delenv("FLEXMEASURES_MCP_ENABLE_DELETE", raising=False)
+    monkeypatch.delenv("FLEXMEASURES_MCP_ENABLE_AUTH_TOOL", raising=False)
+
+    monkeypatch.setenv("FLEXMEASURES_MCP_ENABLE_DELETE", "true")
+    server = server_module.create_server(
+        settings=Settings(host="test-host", email="test@seita.nl", password="secret"),
+        client_factory=lambda _s: mock_client,
+    )
+    async with Client(server, mode="legacy") as session:
+        tools = {t.name for t in (await session.list_tools()).tools}
+    assert tools == EXPECTED_TOOLS | {"delete_asset", "delete_automation"}
+
+    monkeypatch.delenv("FLEXMEASURES_MCP_ENABLE_DELETE")
+    monkeypatch.setenv("FLEXMEASURES_MCP_ENABLE_AUTH_TOOL", "true")
+    server = server_module.create_server(
+        settings=Settings(host="test-host", email="test@seita.nl", password="secret"),
+        client_factory=lambda _s: mock_client,
+    )
+    async with Client(server, mode="legacy") as session:
+        tools = {t.name for t in (await session.list_tools()).tools}
+    assert tools == EXPECTED_TOOLS | {"authenticate"}
+
+    monkeypatch.setenv("FLEXMEASURES_MCP_ENABLE_DELETE", "true")
+    monkeypatch.setenv("FLEXMEASURES_MCP_READ_ONLY", "true")
+    caplog.clear()
+    server = server_module.create_server(
+        settings=Settings(host="test-host", email="test@seita.nl", password="secret"),
+        client_factory=lambda _s: mock_client,
+    )
+    async with Client(server, mode="legacy") as session:
+        tools = {t.name for t in (await session.list_tools()).tools}
+    assert tools == EXPECTED_TOOLS - WRITE_TOOLS
+    assert "Read-only mode wins" in caplog.text
+
+
+async def test_mutating_and_gated_tools_refuse_in_read_only_mode(
+    make_session, mock_client
+):
+    async with make_session(
+        read_only=True, enable_delete=True, enable_auth_tool=True
+    ) as session:
+        for tool_name in sorted(WRITE_TOOLS | GATED_TOOLS):
+            result = await session.call_tool(tool_name, {})
+            assert result.is_error, f"{tool_name} should refuse in read-only mode"
+        assert mock_client.mock_calls == []
+
+
+async def test_read_only_tools_work_in_read_only_mode(make_session, mock_client):
+    mock_client.get_versions.return_value = {
+        "server_version": "3.0",
+        "server_supports_api_versions": ["3_0"],
+    }
+    mock_client.get_health_ready.return_value = {"database": "ok"}
+    mock_client.get_user.return_value = {"id": 3}
+    mock_client.get_account.return_value = {"id": 1}
+    mock_client.get_assets.return_value = [{"id": 7}]
+    mock_client.get_sensor_data.return_value = {"values": [42.0]}
+    mock_client.get_job_status.return_value = {"status": "FINISHED"}
+
+    async with make_session(read_only=True) as session:
+        health = await session.call_tool("health_check", {})
+        info = await session.call_tool("connection_info", {})
+        assets = await session.call_tool("list_assets", {})
+        data = await session.call_tool(
+            "get_sensor_data",
+            {
+                "sensor_id": 2,
+                "start": "2026-07-13T00:00:00+02:00",
+                "duration": "PT1H",
+                "unit": "kW",
+                "resolution": "PT1H",
+            },
+        )
+        job = await session.call_tool("get_job_status", {"job_id": "job-123"})
+
+    assert not health.is_error
+    assert not info.is_error
+    assert not assets.is_error
+    assert not data.is_error
+    assert not job.is_error
+    assert assets.structured_content["result"] == [{"id": 7}]
+    assert data.structured_content == {"values": [42.0]}
+    assert job.structured_content == {"status": "FINISHED"}
+
+
+def test_read_only_instructions(mock_client):
+    ro_server = server_module.create_server(
+        settings=Settings(read_only=True),
+        client_factory=lambda _s: mock_client,
+    )
+    rw_server = server_module.create_server(
+        settings=Settings(read_only=False),
+        client_factory=lambda _s: mock_client,
+    )
+    assert "read-only mode" in ro_server.instructions
+    assert "read-only mode" not in rw_server.instructions
+
+
+def test_write_tool_helper_skips_registration_in_read_only_mode():
+    ro_mcp = MCPServer("ro")
+    rw_mcp = MCPServer("rw")
+
+    @write_tool(ro_mcp, Settings(read_only=True))
+    async def mutate_ro() -> dict:
+        return {"ok": True}
+
+    @write_tool(rw_mcp, Settings(read_only=False))
+    async def mutate_rw() -> dict:
+        return {"ok": True}
+
+    assert [t.name for t in ro_mcp._tool_manager.list_tools()] == []
+    assert [t.name for t in rw_mcp._tool_manager.list_tools()] == ["mutate_rw"]
+    assert mutate_ro.__name__ == "mutate_ro"
