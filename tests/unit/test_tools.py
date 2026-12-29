@@ -169,6 +169,7 @@ async def test_trigger_schedule_returns_ids_and_next_steps(make_session, mock_cl
     assert data["job_id"] == SCHEDULE_UUID
     assert data["target"] == "asset:5"
     assert "get_job_status" in data["next_steps"]
+    assert "duration=" in data["next_steps"]
     kwargs = mock_client.trigger_schedule.call_args.kwargs
     assert kwargs["asset_id"] == 5 and kwargs["sensor_id"] is None
 
