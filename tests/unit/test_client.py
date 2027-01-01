@@ -13,6 +13,8 @@ import pandas as pd
 import pytest
 
 from flexmeasures_mcp.client import ExtendedFlexMeasuresClient, JobPending
+from flexmeasures_mcp.config import Settings
+from flexmeasures_mcp.server import TOKEN_ONLY_EMAIL, default_client_factory
 
 UUID = "b3d26a8a-7a43-4a9f-93e1-fc2a869ea97b"
 
@@ -172,3 +174,101 @@ async def test_get_health_ready(fm_client, monkeypatch):
     assert response == {"database": "ok"}
     assert calls[0]["uri"] == "health/ready"
     assert calls[0]["include_auth"] is False
+
+
+def test_settings_loads_refresh_token(monkeypatch):
+    monkeypatch.setenv("FLEXMEASURES_REFRESH_TOKEN", "rt-env-123")
+    settings = Settings()
+    assert settings.refresh_token == "rt-env-123"
+
+
+async def test_default_client_factory_wires_refresh_token():
+    settings = Settings(host="test-host", ssl=False, refresh_token="rt-initial")
+    client = default_client_factory(settings)
+    try:
+        assert client.refresh_token == "rt-initial"
+        assert client.access_token is None
+        assert client.use_refresh_tokens is True
+        assert client.email == TOKEN_ONLY_EMAIL
+    finally:
+        await client.close()
+
+
+async def test_refresh_token_only_exchanges_and_rotates(monkeypatch):
+    """A refresh token alone obtains an initial access token and rotates itself."""
+    settings = Settings(host="test-host", ssl=False, refresh_token="rt-1")
+    client = default_client_factory(settings)
+    try:
+        calls: list = []
+        fake_request(
+            client,
+            monkeypatch,
+            {"auth_token": "at-new", "refresh-token": "rt-2", "expires-in": 3600},
+            200,
+            calls,
+        )
+        token = await client.get_access_token()
+
+        assert token == "at-new"
+        assert client.access_token == "at-new"
+        assert client.refresh_token == "rt-2"
+        assert calls[0]["uri"] == "refreshAuthToken"
+        assert calls[0]["json_payload"] == {"refresh-token": "rt-1"}
+        assert calls[0]["include_auth"] is False
+    finally:
+        await client.close()
+
+
+async def test_auto_refresh_on_401_retries_despite_single_attempt(monkeypatch):
+    """On a 401, the client exchanges its refresh token and retries once."""
+
+    class FakeResponse:
+        def __init__(self, status: int, payload: dict):
+            self.status = status
+            self._payload = payload
+            self.headers: dict[str, str] = {}
+
+        async def json(self) -> dict:
+            return self._payload
+
+        def raise_for_status(self) -> None:
+            raise AssertionError(f"Unexpected raise_for_status for HTTP {self.status}")
+
+    settings = Settings(
+        host="test-host",
+        ssl=False,
+        access_token="expired-at",
+        refresh_token="rt-1",
+    )
+    client = default_client_factory(settings)
+    recorded: list[tuple[str, str | None, dict | None]] = []
+
+    async def fake_http(**kwargs):
+        url = str(kwargs["url"])
+        auth = (kwargs.get("headers") or {}).get("Authorization")
+        payload = kwargs.get("json")
+        recorded.append((url, auth, payload))
+
+        if "refreshAuthToken" in url:
+            return FakeResponse(
+                200,
+                {"auth_token": "fresh-at", "refresh-token": "rt-2", "expires-in": 3600},
+            )
+        if auth == "expired-at":
+            return FakeResponse(401, {"message": "Token expired"})
+        return FakeResponse(200, {"jobs": [{"id": "job-1"}]})
+
+    try:
+        monkeypatch.setattr(client.session, "request", fake_http)
+        result = await client.get_asset_jobs(asset_id=5)
+
+        assert result == {"jobs": [{"id": "job-1"}]}
+        assert client.access_token == "fresh-at"
+        assert client.refresh_token == "rt-2"
+        assert len(recorded) == 3
+        assert recorded[0][1] == "expired-at"
+        assert "refreshAuthToken" in recorded[1][0]
+        assert recorded[1][2] == {"refresh-token": "rt-1"}
+        assert recorded[2][1] == "fresh-at"
+    finally:
+        await client.close()

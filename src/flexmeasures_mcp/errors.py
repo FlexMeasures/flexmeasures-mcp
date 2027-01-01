@@ -67,8 +67,8 @@ def _describe_http_error(status: int, message: str) -> str:
     if status == 401:
         return (
             "Authentication failed (401). Check FLEXMEASURES_EMAIL and "
-            "FLEXMEASURES_PASSWORD; if you use FLEXMEASURES_ACCESS_TOKEN it may "
-            "have expired (tokens cannot be refreshed without credentials)."
+            "FLEXMEASURES_PASSWORD, or verify your FLEXMEASURES_ACCESS_TOKEN / "
+            "FLEXMEASURES_REFRESH_TOKEN has not expired or been revoked."
         )
     if status == 403:
         return (

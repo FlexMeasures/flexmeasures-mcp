@@ -15,8 +15,8 @@ def main() -> None:
         description=(
             "MCP server for FlexMeasures. Connection settings come from "
             "environment variables (FLEXMEASURES_HOST, FLEXMEASURES_EMAIL, "
-            "FLEXMEASURES_PASSWORD or FLEXMEASURES_ACCESS_TOKEN, "
-            "FLEXMEASURES_SSL)."
+            "FLEXMEASURES_PASSWORD or FLEXMEASURES_ACCESS_TOKEN / "
+            "FLEXMEASURES_REFRESH_TOKEN, FLEXMEASURES_SSL)."
         ),
     )
     parser.add_argument(

@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     email: str | None = None
     password: str | None = None
     access_token: str | None = None
+    refresh_token: str | None = None
 
     read_only: bool = Field(
         default=False,

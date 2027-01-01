@@ -33,6 +33,7 @@ def default_client_factory(settings: Settings) -> ExtendedFlexMeasuresClient:
         host=settings.host,
         ssl=settings.use_ssl,
         access_token=settings.access_token,
+        refresh_token=settings.refresh_token,
     )
 
 

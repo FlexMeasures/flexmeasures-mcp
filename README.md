@@ -26,13 +26,14 @@ Requires Python 3.11+ and a FlexMeasures instance (yours, or a hosted one).
 | `FLEXMEASURES_HOST` | yes | Host (no scheme), e.g. `company.flexmeasures.io` or `localhost:5000` |
 | `FLEXMEASURES_EMAIL` | yes* | User email to authenticate with |
 | `FLEXMEASURES_PASSWORD` | yes* | User password (kept out of the agent's context) |
-| `FLEXMEASURES_ACCESS_TOKEN` | no | Alternative to email/password; note tokens expire and cannot auto-refresh |
+| `FLEXMEASURES_ACCESS_TOKEN` | no | Alternative to email/password; pair with `FLEXMEASURES_REFRESH_TOKEN` to auto-refresh before expiry |
+| `FLEXMEASURES_REFRESH_TOKEN` | no | Refresh token used to automatically obtain and renew access tokens (works alone or alongside `FLEXMEASURES_ACCESS_TOKEN`) |
 | `FLEXMEASURES_SSL` | no | `true`/`false`; default: `true` unless host is localhost |
 | `FLEXMEASURES_MCP_READ_ONLY` | no | Serve only inspection tools — hide every tool that creates, changes or triggers anything (default off); wins over the `ENABLE_*` toggles below |
 | `FLEXMEASURES_MCP_ENABLE_DELETE` | no | Expose `delete_asset` / `delete_automation` tools (default off) |
 | `FLEXMEASURES_MCP_ENABLE_AUTH_TOOL` | no | Expose an `authenticate(email, password)` tool (default off — credentials passed through it end up in the conversation transcript) |
 
-\* either email+password or an access token.
+\* either provide email+password, a refresh token, or an access token.
 
 ### Claude Desktop
 
