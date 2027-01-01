@@ -19,3 +19,49 @@ jobs:
       # setup-uv already provisions .venv for the requested python-version
       - run: uv pip install -e ".[test]"
       - run: uv run pytest
+
+# Verify packaging and version alignment on every PR before release day.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Install uv and set up Python 3.11 (the minimum supported version).
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+
+      # Fail early if pyproject.toml and server.json (MCP Registry metadata)
+      # drift out of sync. Uses --no-project to skip installing dependencies.
+      - name: Check pyproject.toml and server.json versions match
+        run: |
+          uv run --no-project python - <<'EOF'
+          import json
+          import pathlib
+          import tomllib
+
+          pkg_version = tomllib.loads(
+              pathlib.Path("pyproject.toml").read_text(encoding="utf-8")
+          )["project"]["version"]
+          server = json.loads(pathlib.Path("server.json").read_text(encoding="utf-8"))
+
+          if server["version"] != pkg_version:
+              raise SystemExit(
+                  f"server.json version {server['version']!r} != pyproject.toml {pkg_version!r}"
+              )
+          for pkg in server.get("packages", []):
+              if pkg.get("version") != pkg_version:
+                  raise SystemExit(
+                      f"server.json package version {pkg.get('version')!r} != pyproject.toml {pkg_version!r}"
+                  )
+          print(f"Versions match: {pkg_version}")
+          EOF
+
+      # Build the source tarball (.tar.gz) and wheel (.whl) into dist/.
+      - name: Build sdist and wheel
+        run: uv build
+
+      # Install the freshly built wheel in an isolated uvx environment to
+      # verify the CLI entry point starts cleanly.
+      - name: Smoke-test built wheel via uvx
+        run: uvx --python 3.11 --from ./dist/*.whl flexmeasures-mcp --help

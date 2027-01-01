@@ -1,0 +1,114 @@
+name: Release
+
+on:
+  push:
+    # Trigger only on version tags like v0.1.0, v1.0.0
+    tags:
+      - "v*"
+
+# Deny all permissions by default; grant only the minimum needed per job.
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+
+      - name: Verify version matches git tag
+        run: |
+          uv run python - <<'EOF'
+          import json
+          import os
+          import pathlib
+          import tomllib
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          expected = tag.removeprefix("v")
+
+          pyproject = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))
+          pkg_version = pyproject["project"]["version"]
+          if pkg_version != expected:
+              raise SystemExit(
+                  f"Version mismatch: tag {tag!r} expects {expected!r}, "
+                  f"but pyproject.toml has {pkg_version!r}"
+              )
+
+          server = json.loads(pathlib.Path("server.json").read_text(encoding="utf-8"))
+          if server["version"] != expected:
+              raise SystemExit(
+                  f"Version mismatch: tag {tag!r} expects {expected!r}, "
+                  f"but server.json version is {server['version']!r}"
+              )
+          for pkg in server.get("packages", []):
+              if pkg.get("version") != expected:
+                  raise SystemExit(
+                      f"Version mismatch: tag {tag!r} expects {expected!r}, "
+                      f"but server.json package {pkg.get('identifier')!r} has {pkg.get('version')!r}"
+                  )
+
+          print(f"Verified tag {tag}, pyproject.toml, and server.json all match {expected}")
+          EOF
+
+      - name: Run unit tests
+        run: |
+          uv pip install -e ".[test]"
+          uv run pytest
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Smoke-test built wheel via uvx
+        run: uvx --python 3.11 --from ./dist/*.whl flexmeasures-mcp --help
+
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish-pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    # Matches the PyPI Trusted Publisher environment configured by maintainers
+    environment:
+      name: pypi
+      url: https://pypi.org/p/flexmeasures-mcp
+    permissions:
+      id-token: write # Required for PyPI OIDC Trusted Publishing
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    needs: publish-pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Required to create a GitHub Release
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes

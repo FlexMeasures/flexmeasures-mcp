@@ -33,6 +33,9 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/FlexMeasures/flexmeasures-mcp"
 Documentation = "https://flexmeasures.readthedocs.io"
+Repository = "https://github.com/FlexMeasures/flexmeasures-mcp"
+Issues = "https://github.com/FlexMeasures/flexmeasures-mcp/issues"
+Changelog = "https://github.com/FlexMeasures/flexmeasures-mcp/blob/main/CHANGELOG.md"
 
 [project.scripts]
 flexmeasures-mcp = "flexmeasures_mcp.cli:main"
