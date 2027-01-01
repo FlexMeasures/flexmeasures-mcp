@@ -300,6 +300,7 @@ async def test_delete_tools_are_gated_and_call_client(make_session, mock_client)
 
 
 async def test_authenticate_swaps_credentials(make_session, mock_client):
+    mock_client.refresh_token = "old-refresh-token"
     mock_client.get_user.return_value = {"id": 3, "email": "new@example.com"}
     async with make_session(enable_auth_tool=True) as session:
         result = await session.call_tool(
@@ -312,4 +313,5 @@ async def test_authenticate_swaps_credentials(make_session, mock_client):
     assert mock_client.email == "new@example.com"
     assert mock_client.password == "new-secret"
     assert mock_client.access_token is None
+    assert mock_client.refresh_token is None
     mock_client.get_access_token.assert_awaited_once()

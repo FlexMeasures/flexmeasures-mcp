@@ -56,6 +56,7 @@ def register(mcp: MCPServer, settings: Settings) -> None:
             c.email = email
             c.password = password
             c.access_token = None
+            c.refresh_token = None
             await c.get_access_token()
             user = await c.get_user()
             return {"authenticated": True, "user": user}

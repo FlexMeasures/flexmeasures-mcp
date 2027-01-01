@@ -90,3 +90,9 @@ async def test_other_value_error_becomes_tool_error():
 
     with pytest.raises(ToolError, match="invalid field"):
         await tool()
+
+
+def test_401_error_mentions_refresh_token():
+    msg = _describe_http_error(401, "Unauthorized")
+    assert "FLEXMEASURES_REFRESH_TOKEN" in msg
+    assert "cannot be refreshed" not in msg
