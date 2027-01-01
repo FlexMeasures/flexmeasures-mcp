@@ -43,6 +43,34 @@ def register(mcp: MCPServer, settings: Settings) -> None:
         flex-model (parsed from JSON)."""
         return await client(ctx).get_asset(asset_id=asset_id, parse_json_fields=True)
 
+    @mcp.tool()
+    @map_fm_errors
+    async def get_audit_events(
+        asset_id: int,
+        ctx: Context,
+        user: str | None = None,
+        event: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        page: int = 1,
+        per_page: int = 50,
+    ) -> dict[str, Any]:
+        """Read an asset's audit log (newest first), including who changed it
+        and when. User name and event filters match case-insensitive substrings;
+        start/end are inclusive ISO 8601 datetimes with timezone offsets.
+        Filters apply to one upstream page (1-100 records), so follow next_page
+        until null, even when data is empty. total_records is the unfiltered
+        server count."""
+        return await client(ctx).get_audit_events(
+            asset_id=asset_id,
+            user=user,
+            event=event,
+            start=start,
+            end=end,
+            page=page,
+            per_page=per_page,
+        )
+
     @write_tool(mcp, settings)
     @map_fm_errors
     async def create_asset(

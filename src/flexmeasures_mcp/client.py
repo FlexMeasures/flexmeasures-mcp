@@ -18,7 +18,7 @@ which ``errors.py`` turns into a structured pending result for the agent.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 from flexmeasures_client import FlexMeasuresClient
@@ -139,6 +139,82 @@ class ExtendedFlexMeasuresClient(FlexMeasuresClient):
         if status != 200:
             raise ValueError(f"Request failed with status code {status}: {response}")
         return response
+
+    # -- asset audit events (not in the client)
+
+    async def get_audit_events(
+        self,
+        asset_id: int,
+        user: str | None = None,
+        event: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        page: int = 1,
+        per_page: int = 50,
+    ) -> dict:
+        """Read one upstream audit-log page and apply precise local filters."""
+        if asset_id < 1 or page < 1 or not 1 <= per_page <= 100:
+            raise ValueError("asset_id and page must be positive; per_page must be 1-100")
+        start_dt = self._audit_timestamp(start) if start is not None else None
+        end_dt = self._audit_timestamp(end) if end is not None else None
+        if start_dt and end_dt and start_dt > end_dt:
+            raise ValueError("start must not be after end")
+
+        response, status = await self.request(
+            uri=f"assets/{asset_id}/auditlog",
+            method="GET",
+            params={
+                "page": page,
+                "per_page": per_page,
+                "sort_by": "event_datetime",
+                "sort_dir": "desc",
+            },
+        )
+        if status != 200:
+            raise ValueError(f"Request failed with status code {status}: {response}")
+
+        matches = []
+        for record in response["data"]:
+            if user is not None and user.casefold() not in (
+                record.get("active_user_name") or ""
+            ).casefold():
+                continue
+            if event is not None and event.casefold() not in record["event"].casefold():
+                continue
+            if start_dt is not None or end_dt is not None:
+                timestamp = self._audit_timestamp(
+                    record["event_datetime"], allow_naive=True
+                )
+                if start_dt is not None and timestamp < start_dt:
+                    continue
+                if end_dt is not None and timestamp > end_dt:
+                    continue
+            matches.append(record)
+
+        # Counts describe the upstream page, not all matching events. Even an
+        # empty filtered page may be followed by matching events.
+        total = response["num-records"]
+        return {
+            "data": matches,
+            "page": page,
+            "per_page": per_page,
+            "total_records": total,
+            "matched_on_page": len(matches),
+            "next_page": page + 1 if page * per_page < total else None,
+        }
+
+    @staticmethod
+    def _audit_timestamp(value: str, *, allow_naive: bool = False) -> datetime:
+        """Parse an ISO datetime; older servers returned naive UTC timestamps."""
+        try:
+            timestamp = datetime.fromisoformat(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("audit timestamps must be ISO 8601 datetimes") from exc
+        if timestamp.tzinfo is None:
+            if not allow_naive:
+                raise ValueError("start and end must include a timezone offset")
+            timestamp = timestamp.replace(tzinfo=timezone.utc)
+        return timestamp
 
     # -- health
 
