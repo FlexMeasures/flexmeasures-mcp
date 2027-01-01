@@ -83,11 +83,11 @@ def _register_write_prompts(mcp: MCPServer) -> None:
     def setup_report_automation(
         asset_id: str, goal_description: str, cronstr: str = "0 6 * * *"
     ) -> str:
-        """Set up a recurring report on an asset (reports only run via cron automations)."""
+        """Set up a recurring report on an asset."""
         return f"""Set up a recurring report on FlexMeasures asset {asset_id}: {goal_description}
 
 1. Call get_asset({asset_id}) and list_sensors(asset_id={asset_id}) to see the available input sensors; create an output sensor with create_sensor if none fits.
 2. Draft PandasReporter parameters: input sensors (as "input" entries), the pandas method chain that computes the goal, and the output sensor(s).
 3. Call create_report_automation(asset_id={asset_id}, name=<short name>, cronstr="{cronstr}", generator="PandasReporter", parameters=<drafted parameters>).
 4. Verify with get_automation - check the recurrence description and that parameters were accepted.
-5. Note to the user: there is no run-now endpoint for reports; the first results appear on the output sensor after the cron first fires. They can check with get_sensor_data on the output sensor, or adjust the schedule with update_automation."""
+5. If the user wants an immediate report, call trigger_automation(asset_id={asset_id}, automation_id=<created ID>) and poll get_job_status(job_id=<returned job UUID>) until FINISHED or FAILED. Otherwise wait for the cron to fire. Read the output sensor with get_sensor_data after successful completion; the on-demand run does not change the recurrence."""

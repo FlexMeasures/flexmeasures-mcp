@@ -1,8 +1,7 @@
 """Automation tools: recurring forecasts, schedules and reports.
 
-Reports have no run-now API endpoint in FlexMeasures: they run only as cron
-automations. These tools require a FlexMeasures server with automations
-support (https://github.com/FlexMeasures/flexmeasures/pull/2288).
+Automations can be scheduled with cron or triggered once on demand.
+These tools require a FlexMeasures server with automations support (https://github.com/FlexMeasures/flexmeasures/pull/2288).
 """
 
 from __future__ import annotations
@@ -60,9 +59,9 @@ def register(mcp: MCPServer, settings: Settings) -> None:
         ctx: Context,
         config: dict | None = None,
     ) -> dict[str, Any]:
-        """Create a recurring report on an asset (reports can ONLY run via
-        cron automations - there is no run-now endpoint; the first results
-        appear after the cron first fires). generator e.g. "PandasReporter";
+        """Create a recurring report on an asset. Use trigger_automation to
+        run it once immediately, or wait for the next cron occurrence.
+        generator e.g. "PandasReporter";
         parameters define input/output sensors and the computation. Check
         results by reading the output sensor(s) with get_sensor_data."""
         return await client(ctx).add_automation(
@@ -87,6 +86,21 @@ def register(mcp: MCPServer, settings: Settings) -> None:
         """Fetch one automation, including its parameters, generator, a
         natural-language description of its recurrence, and job statistics."""
         return await client(ctx).get_automation(
+            asset_id=asset_id, automation_id=automation_id
+        )
+
+    @write_tool(mcp, settings)
+    @map_fm_errors
+    async def trigger_automation(
+        asset_id: int, automation_id: int, ctx: Context
+    ) -> dict[str, Any]:
+        """Run an existing forecasting, scheduling or reporting automation
+        once now, including an inactive automation. This may enqueue jobs and
+        write data, but does not change its cron schedule or active flag.
+        Returns the accepted response (including job UUID and n-jobs).
+        Poll get_job_status with the returned job UUID; this is not a
+        guarantee of successful execution or publication of results."""
+        return await client(ctx).trigger_automation(
             asset_id=asset_id, automation_id=automation_id
         )
 

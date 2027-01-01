@@ -31,6 +31,7 @@ EXPECTED_TOOLS = {
     "list_automations",
     "get_automation",
     "update_automation",
+    "trigger_automation",
 }
 
 GATED_TOOLS = {"delete_asset", "delete_automation", "authenticate"}
@@ -45,6 +46,7 @@ WRITE_TOOLS = {
     "create_automation",
     "create_report_automation",
     "update_automation",
+    "trigger_automation",
 }
 
 # Read tools are named list_* / get_* after their OpenAPI operationIds; these
