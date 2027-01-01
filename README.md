@@ -90,8 +90,10 @@ shrinks the tool surface the model has to reason about.
 ## Tools
 
 Meta: `health_check`, `connection_info` (+ gated `authenticate`).
-Assets: `list_asset_types`, `list_assets`, `get_asset`, `create_asset`, `update_asset` (+ gated `delete_asset`).
+Assets: `list_asset_types`, `list_assets`, `get_asset`, `get_audit_events`, `create_asset`, `update_asset` (+ gated `delete_asset`).
 Sensors & data: `list_sensors`, `get_sensor`, `create_sensor`, `post_sensor_data`, `get_sensor_data`.
+The read-only `get_audit_events` tool retrieves an asset's audit history. Optional `user` and `event` substring filters and inclusive timezone-aware `start` / `end` filters apply to each upstream page. Follow `next_page` until it is null (even if a page has no matches); `total_records` is the unfiltered total.
+
 Jobs: `trigger_forecast`, `get_forecast`, `trigger_schedule`, `get_schedule`, `get_job_status`, `list_asset_jobs`.
 Automations: `create_automation`, `create_report_automation`, `list_automations`, `get_automation`, `update_automation` (+ gated `delete_automation`).
 

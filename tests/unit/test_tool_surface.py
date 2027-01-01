@@ -13,6 +13,7 @@ EXPECTED_TOOLS = {
     "list_asset_types",
     "list_assets",
     "get_asset",
+    "get_audit_events",
     "create_asset",
     "update_asset",
     "list_sensors",
