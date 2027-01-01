@@ -93,7 +93,7 @@ Meta: `health_check`, `connection_info` (+ gated `authenticate`).
 Assets: `list_asset_types`, `list_assets`, `get_asset`, `create_asset`, `update_asset` (+ gated `delete_asset`).
 Sensors & data: `list_sensors`, `get_sensor`, `create_sensor`, `post_sensor_data`, `get_sensor_data`.
 Jobs: `trigger_forecast`, `get_forecast`, `trigger_schedule`, `get_schedule`, `get_job_status`, `list_asset_jobs`.
-Automations: `create_automation`, `create_report_automation`, `list_automations`, `get_automation`, `update_automation` (+ gated `delete_automation`).
+Automations: `create_automation`, `create_report_automation`, `list_automations`, `get_automation`, `trigger_automation`, `update_automation` (+ gated `delete_automation`).
 
 Tool names match the stable `operationId`s in the FlexMeasures OpenAPI spec
 (served by every instance at `/ui/static/openapi-specs.json`; the curated
@@ -134,10 +134,14 @@ data ranges, job UUIDs and the schedule.
 
 ## Reports
 
-Reports run only as **cron automations** in FlexMeasures — there is no run-now
-endpoint. `create_report_automation` sets one up (e.g. with `PandasReporter`);
-results appear on the report's output sensor(s) after the cron fires, readable
-via `get_sensor_data`. Requires a FlexMeasures server with automations support.
+`create_report_automation` sets up a recurring report (e.g. with `PandasReporter`).
+Use `trigger_automation(asset_id, automation_id)` to run an existing reporting,
+forecasting or scheduling automation once on demand (including inactive ones),
+without changing its recurrence or active flag. It returns an accepted response
+with a job UUID, not finished results. Poll `get_job_status` with the UUID and
+read the report's output sensor(s) via `get_sensor_data` after success. The
+trigger is a mutating tool and is unavailable in read-only mode. Requires a
+FlexMeasures server with the automation trigger endpoint.
 
 ## Extending
 
